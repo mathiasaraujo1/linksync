@@ -832,25 +832,54 @@
     setStatus('connecting', 'Criando sala...');
     document.getElementById('createBtn').disabled = true;
 
-    peer = new Peer(ROOM_PREFIX + currentRoomCode, peerConfig);
+    startHostPeer(0, false);
+  }
 
-    peer.on('open', () => {
+  // --- ABRIR O PEER DO ANFITRIÃO (usado na criação e na restauração da sala) ---
+  function startHostPeer(attempt, isRestore) {
+    intentionalLeave = false;
+    hasEnteredRoom = false;
+
+    const oldPeer = peer;
+    const p = new Peer(ROOM_PREFIX + currentRoomCode, peerConfig);
+    peer = p;
+    if (oldPeer) { try { oldPeer.destroy(); } catch (e) {} }
+
+    p.on('open', () => {
+      if (peer !== p) return;
       document.getElementById('createBtn').disabled = false;
       enterRoomUI();
       setStatus('online', `Sala Ativa • ${currentRoomCode}`);
       updateHostMembersList();
-      addSystemMessage(`Sala "${currentRoomCode}" criada. Compartilhe o link ou código + senha.`);
+      addSystemMessage(isRestore
+        ? `Sala "${currentRoomCode}" restaurada. Os participantes serão reconectados.`
+        : `Sala "${currentRoomCode}" criada. Compartilhe o link ou código + senha.`);
     });
 
-    peer.on('connection', (conn) => {
-      setupHostIncomingConnection(conn);
+    p.on('connection', (conn) => {
+      if (peer === p) setupHostIncomingConnection(conn);
     });
 
-    peer.on('call', (call) => {
+    p.on('call', (call) => {
       handleIncomingMediaCall(call);
     });
 
-    peer.on('error', (err) => {
+    // Sinalização caiu (ex.: celular em segundo plano): reconectar mantendo o mesmo ID
+    p.on('disconnected', () => {
+      if (peer !== p || p.destroyed) return;
+      try { p.reconnect(); } catch (e) {}
+    });
+
+    p.on('error', (err) => {
+      if (peer !== p) return;
+
+      // Ao atualizar a página, o ID antigo pode ainda estar registrado no servidor: tentar de novo
+      if (err.type === 'unavailable-id' && isRestore && attempt < 10) {
+        setStatus('connecting', 'Restaurando sala...');
+        setTimeout(() => { if (!intentionalLeave) startHostPeer(attempt + 1, true); }, 1500);
+        return;
+      }
+
       document.getElementById('createBtn').disabled = false;
       if (err.type === 'unavailable-id') {
         setStatus('error', 'Código já em uso');
@@ -1188,7 +1217,13 @@
   // Ao voltar para a aba (celular desbloqueado / app reaberto), reconectar se necessário
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    if (isHost || !hasEnteredRoom || intentionalLeave) return;
+    if (intentionalLeave || !currentRoomCode) return;
+    if (isHost) {
+      const hostOk = peer && !peer.destroyed && !peer.disconnected;
+      if (!hostOk) startHostPeer(0, true);
+      return;
+    }
+    if (!hasEnteredRoom) return;
 
     const healthy = clientConnection && clientConnection.open && peer && !peer.destroyed && !peer.disconnected;
     if (healthy) return;
@@ -1205,6 +1240,7 @@
     document.getElementById('leaveBtn').style.display = 'inline-block';
     document.getElementById('roomTitleDisplay').textContent = `Sala: ${currentRoomCode}`;
     document.getElementById('roleBadge').textContent = isHost ? '👑 Anfitrião' : '👤 Participante';
+    saveSession();
   }
 
   function renderMembers(list) {
@@ -1270,6 +1306,7 @@ Link direto: ${inviteUrl}`;
 
   function leaveRoom(silent = false) {
     intentionalLeave = true;
+    clearSession();
     hasEnteredRoom = false;
     roomClosedByHost = false;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -1746,6 +1783,61 @@ Link direto: ${inviteUrl}`;
 
     document.getElementById('messageLog').prepend(div);
   }
+
+  // --- SESSÃO SALVA (sobrevive a atualizar a página e a fechar o navegador) ---
+  const SESSION_KEY = 'linksync-session';
+
+  function saveSession() {
+    if (!currentRoomCode) return;
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        code: currentRoomCode,
+        pass: currentRoomPass,
+        nick: myNickname,
+        isHost: isHost
+      }));
+    } catch (e) {}
+  }
+
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  }
+
+  function loadSession() {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; }
+  }
+
+  function restoreSession(s) {
+    myNickname = s.nick || getNickname();
+    currentRoomCode = s.code;
+    currentRoomPass = s.pass;
+    isHost = !!s.isHost;
+    intentionalLeave = false;
+
+    // Mostra a tela da sala já, com status de reconexão
+    enterRoomUI();
+
+    if (isHost) {
+      setStatus('connecting', 'Restaurando sala...');
+      startHostPeer(0, true);
+    } else {
+      hasEnteredRoom = true;
+      reconnectAttempts = 0;
+      setStatus('connecting', 'Reconectando à sala...');
+      openGuestConnection(false);
+    }
+  }
+
+  (function autoRestoreRoom() {
+    const s = loadSession();
+    if (!s || !s.code || !s.pass) return;
+
+    // Se abriu um link de convite para outra sala, não restaura a antiga
+    const invited = new URLSearchParams(window.location.search).get('sala');
+    if (invited && invited !== s.code) return;
+
+    restoreSession(s);
+  })();
 
   document.getElementById('msgInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
