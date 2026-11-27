@@ -1,0 +1,1759 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LinkSync — Salas, Tela e Arquivos</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --surface: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --purple: #7c3aed;
+      --purple-hover: #6d28d9;
+      --border: #e2e8f0;
+      --success-bg: #d1fae5;
+      --success-text: #065f46;
+      --success-dot: #10b981;
+      --error-bg: #fee2e2;
+      --error-text: #991b1b;
+      --error-dot: #ef4444;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --warn-dot: #f59e0b;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --card: #111827;
+      --surface: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --purple: #8b5cf6;
+      --purple-hover: #7c3aed;
+      --border: #1e293b;
+      --success-bg: rgba(16, 185, 129, 0.15);
+      --success-text: #34d399;
+      --success-dot: #10b981;
+      --error-bg: rgba(239, 68, 68, 0.15);
+      --error-text: #f87171;
+      --error-dot: #ef4444;
+      --warn-bg: rgba(245, 158, 11, 0.15);
+      --warn-text: #fbbf24;
+      --warn-dot: #f59e0b;
+      --shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+      transition: background-color 0.25s, color 0.25s;
+    }
+
+    .container {
+      background: var(--card);
+      width: 100%;
+      max-width: 580px;
+      padding: 26px;
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      transition: background-color 0.25s, border-color 0.25s;
+    }
+
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    h1 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.3px; }
+    p.subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; line-height: 1.4; }
+
+    .theme-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 0;
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 99px;
+      background: var(--surface);
+      color: var(--muted);
+    }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+    .status.online { color: var(--success-text); background: var(--success-bg); }
+    .status.online .dot { background: var(--success-dot); }
+    .status.error { color: var(--error-text); background: var(--error-bg); }
+    .status.error .dot { background: var(--error-dot); }
+    .status.connecting { color: var(--warn-text); background: var(--warn-bg); }
+    .status.connecting .dot { background: var(--warn-dot); }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--surface);
+      padding: 5px;
+      border-radius: 12px;
+      margin-bottom: 18px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+
+    .form-group { margin-bottom: 14px; }
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border 0.2s;
+    }
+
+    input:focus { border-color: var(--primary); }
+
+    .code-input {
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 2px;
+    }
+
+    button {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+
+    button:hover:not(:disabled) { background: var(--primary-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-full { width: 100%; }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      font-size: 0.82rem;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--border); }
+
+    .btn-danger {
+      background: var(--error-bg);
+      color: var(--error-text);
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      border-radius: 8px;
+      display: none;
+    }
+    .btn-danger:hover { opacity: 0.85; }
+
+    .btn-screen {
+      background: var(--purple);
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-screen:hover:not(:disabled) { background: var(--purple-hover); }
+    .btn-screen.sharing { background: #dc2626; }
+    .btn-screen.sharing:hover { background: #b91c1c; }
+
+    .room-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+
+    .room-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .room-title { font-weight: 700; font-size: 1rem; color: var(--primary); }
+    .role-badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .share-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .members-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .members-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .member-chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-size: 0.82rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .member-chip .m-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success-dot); }
+
+    .kick-btn {
+      background: var(--error-bg);
+      color: var(--error-text);
+      border: none;
+      border-radius: 50%;
+      width: 18px;
+      height: 18px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      margin-left: 2px;
+    }
+    .kick-btn:hover { background: #ef4444; color: #ffffff; }
+
+    #workspace { display: none; }
+
+    .screen-section { margin-bottom: 16px; }
+
+    .audio-opt {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+    .audio-opt input { width: 15px; height: 15px; accent-color: var(--purple); cursor: pointer; }
+
+    .mobile-cam-hint {
+      display: none;
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      background: var(--surface);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    #screenContainer {
+      display: none;
+      margin-top: 14px;
+      background: #000000;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      position: relative;
+    }
+
+    .screen-header {
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .screen-controls { display: flex; gap: 6px; }
+    .screen-btn {
+      background: rgba(255, 255, 255, 0.15);
+      color: white;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      border-radius: 6px;
+    }
+    .screen-btn:hover { background: rgba(255, 255, 255, 0.25); }
+
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      background: #000;
+      min-height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      max-height: 360px;
+      display: block;
+      background: #000;
+      object-fit: contain;
+    }
+
+    #videoOverlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px;
+      text-align: center;
+      font-size: 0.88rem;
+      z-index: 2;
+    }
+
+    .spinner {
+      width: 26px;
+      height: 26px;
+      border: 3px solid rgba(255, 255, 255, 0.2);
+      border-top-color: #8b5cf6;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    textarea {
+      width: 100%;
+      height: 85px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 10px;
+      resize: none;
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--primary); }
+
+    .action-bar { display: flex; gap: 8px; }
+    .btn-attach {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn-attach:hover:not(:disabled) { background: var(--border); }
+
+    .log {
+      margin-top: 16px;
+      max-height: 250px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .msg {
+      background: var(--surface);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+
+    .msg.system {
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      background: transparent;
+      border: 1px dashed var(--border);
+      padding: 6px 10px;
+    }
+
+    .msg-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .msg-header span { font-size: 0.76rem; color: var(--muted); font-weight: 600; }
+    .msg-text { white-space: pre-wrap; line-height: 1.4; }
+
+    .copy-msg-btn {
+      background: transparent;
+      color: var(--primary);
+      padding: 2px 6px;
+      font-size: 0.75rem;
+      border-radius: 4px;
+    }
+    .copy-msg-btn:hover { background: rgba(59, 130, 246, 0.12); }
+
+    .file-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--card);
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 4px;
+    }
+    .file-info { overflow: hidden; }
+    .file-name { font-weight: 600; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .file-size { font-size: 0.75rem; color: var(--muted); }
+
+    .download-btn {
+      background: var(--primary);
+      color: white;
+      text-decoration: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .img-preview {
+      max-width: 100%;
+      max-height: 180px;
+      border-radius: 8px;
+      margin-top: 8px;
+      display: block;
+      border: 1px solid var(--border);
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 480px) {
+      .row-2 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header-row">
+    <h1>LinkSync</h1>
+    <button id="themeToggle" class="theme-btn" onclick="toggleTheme()" title="Alternar tema">🌙</button>
+  </div>
+  <p class="subtitle">Crie uma sala protegida por senha ou entre em uma existente para compartilhar textos, arquivos e tela.</p>
+
+  <div class="top-bar">
+    <div id="statusBadge" class="status">
+      <div class="dot"></div>
+      <span id="statusText">Pronto</span>
+    </div>
+    <button id="leaveBtn" class="btn-danger" onclick="leaveRoom()">Sair da Sala</button>
+  </div>
+
+  <!-- TELA INICIAL: CRIAR OU ENTRAR NA SALA -->
+  <div id="lobbySection">
+    <div class="tabs">
+      <button id="tabCreate" class="tab-btn active" onclick="switchTab('create')">Criar Sala</button>
+      <button id="tabJoin" class="tab-btn" onclick="switchTab('join')">Entrar na Sala</button>
+    </div>
+
+    <div class="form-group">
+      <label for="nicknameInput">Seu Apelido na Sala</label>
+      <input type="text" id="nicknameInput" placeholder="Ex: PC Casa, Celular, João..." maxlength="20">
+    </div>
+
+    <!-- FORMULÁRIO CRIAR SALA -->
+    <div id="createForm">
+      <div class="row-2">
+        <div class="form-group">
+          <label for="createCode">Código da Sala</label>
+          <input type="text" id="createCode" class="code-input" maxlength="10" placeholder="Ex: SALA01">
+        </div>
+        <div class="form-group">
+          <label for="createPass">Senha da Sala</label>
+          <input type="password" id="createPass" placeholder="Crie uma senha" maxlength="24">
+        </div>
+      </div>
+      <button class="btn-full" id="createBtn" onclick="createRoom()">Criar e Abrir Sala</button>
+    </div>
+
+    <!-- FORMULÁRIO ENTRAR NA SALA -->
+    <div id="joinForm" style="display: none;">
+      <div class="row-2">
+        <div class="form-group">
+          <label for="joinCode">Código da Sala</label>
+          <input type="text" id="joinCode" class="code-input" maxlength="10" placeholder="Digite o código">
+        </div>
+        <div class="form-group">
+          <label for="joinPass">Senha da Sala</label>
+          <input type="password" id="joinPass" placeholder="Senha da sala" maxlength="24">
+        </div>
+      </div>
+      <button class="btn-full" id="joinBtn" onclick="joinRoom()">Entrar na Sala</button>
+    </div>
+  </div>
+
+  <!-- ÁREA DA SALA CONECTADA -->
+  <div id="workspace">
+    <div class="room-banner">
+      <div class="room-header">
+        <div>
+          <span class="room-title" id="roomTitleDisplay">Sala: ------</span>
+          <span class="role-badge" id="roleBadge">Anfitrião</span>
+        </div>
+      </div>
+      <div class="share-actions">
+        <button class="btn-secondary" id="copyLinkBtn" onclick="copyInviteLink()">🔗 Link de Convite</button>
+        <button class="btn-secondary" id="copyCredsBtn" onclick="copyRoomCredentials()">📋 Código + Senha</button>
+      </div>
+      <div class="members-label">Conectados (<span id="memberCount">1</span>)</div>
+      <div class="members-list" id="membersList"></div>
+    </div>
+
+    <!-- Espelhamento de Tela / Câmera -->
+    <div class="screen-section">
+      <button id="shareScreenBtn" class="btn-screen" onclick="toggleMediaShare()">
+        <span id="shareBtnIcon">🖥️</span>
+        <span id="shareBtnText">Transmitir Minha Tela para a Sala</span>
+      </button>
+      <label class="audio-opt" id="audioOptLabel">
+        <input type="checkbox" id="includeAudioCheckbox" checked>
+        <span>Incluir áudio do sistema/aba ao transmitir</span>
+      </label>
+      <div class="mobile-cam-hint" id="mobileCamHint">
+        📱 Navegadores de celular bloqueiam captura de tela por segurança. Você pode transmitir a <strong>Câmera</strong> deste aparelho ou assistir à tela do PC.
+      </div>
+
+      <div id="screenContainer">
+        <div class="screen-header">
+          <span id="screenTitle">Tela Compartilhada</span>
+          <div class="screen-controls">
+            <button class="screen-btn" id="muteToggleBtn" onclick="toggleAudioMute()" style="display: none;">🔊 Som Ativo</button>
+            <button class="screen-btn" id="playForceBtn" onclick="forcePlayVideo()" style="display: none;">▶️ Reproduzir</button>
+            <button class="screen-btn" onclick="toggleFullscreen()">Tela Cheia</button>
+          </div>
+        </div>
+        <div class="video-wrapper">
+          <video id="screenVideo" autoplay playsinline muted></video>
+          <div id="videoOverlay">
+            <div class="spinner" id="videoSpinner"></div>
+            <div id="videoOverlayText">Conectando transmissão de vídeo...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chat e Arquivos -->
+    <textarea id="msgInput" placeholder="Escreva uma mensagem para todos na sala... (Ctrl+Enter para enviar)"></textarea>
+
+    <div class="action-bar">
+      <input type="file" id="fileInput" style="display: none;" onchange="handleFileSelect(event)">
+      <button class="btn-attach" id="attachBtn" onclick="document.getElementById('fileInput').click()">📎 Arquivo</button>
+      <button style="flex: 1;" id="sendBtn" onclick="sendChatMessage()">Enviar para Sala</button>
+    </div>
+
+    <div class="log" id="messageLog"></div>
+  </div>
+
+  <div class="hint">Conexão criptografada ponto a ponto (WebRTC) • Limite de 25 MB por arquivo</div>
+</div>
+
+<script>
+  const MAX_FILE_SIZE = 25 * 1024 * 1024;
+  const ROOM_PREFIX = "linksync-v7-room-";
+
+  let peer = null;
+  let isHost = false;
+  let myNickname = "";
+  let currentRoomCode = "";
+  let currentRoomPass = "";
+
+  let hostConnections = new Map();
+  let clientConnection = null;
+
+  let localMediaStream = null;
+  let activeMediaCalls = new Map();
+  let currentSharerPeerId = null;
+  let screenWatchdogTimer = null;
+
+  // --- Controle de sessão / reconexão ---
+  const MAX_RECONNECT_ATTEMPTS = 10;
+  let intentionalLeave = false;   // true quando o usuário (ou o sistema, por expulsão) saiu de propósito
+  let hasEnteredRoom = false;     // true somente após autenticação bem-sucedida
+  let roomClosedByHost = false;   // true quando o anfitrião avisa que encerrou a sala
+  let reconnectAttempts = 0;
+  let reconnectTimer = null;
+
+  const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+  const supportsDisplayMedia = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+  const supportsUserMedia = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+
+  // --- INICIALIZAÇÃO ---
+  function initTheme() {
+    const saved = localStorage.getItem('linksync-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const theme = saved || (prefersDark ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', theme);
+    document.getElementById('themeToggle').textContent = theme === 'dark' ? '☀️' : '🌙';
+  }
+
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme');
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('linksync-theme', next);
+    document.getElementById('themeToggle').textContent = next === 'dark' ? '☀️' : '🌙';
+  }
+
+  function generateRoomCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let res = "";
+    for (let i = 0; i < 6; i++) res += chars.charAt(Math.floor(Math.random() * chars.length));
+    return res;
+  }
+
+  function getInviteUrl() {
+    if (window.location.protocol.startsWith('http')) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('sala', currentRoomCode);
+      return url.toString();
+    }
+    return null;
+  }
+
+  function configureShareButtonForDevice() {
+    const btnIcon = document.getElementById('shareBtnIcon');
+    const btnText = document.getElementById('shareBtnText');
+    const mobileHint = document.getElementById('mobileCamHint');
+
+    if (!supportsDisplayMedia && supportsUserMedia) {
+      btnIcon.textContent = '📷';
+      btnText.textContent = 'Transmitir Câmera do Celular';
+      mobileHint.style.display = 'block';
+    } else if (!supportsDisplayMedia && !supportsUserMedia) {
+      document.getElementById('shareScreenBtn').disabled = true;
+      btnText.textContent = 'Transmissão não suportada neste navegador';
+    }
+  }
+
+  initTheme();
+  configureShareButtonForDevice();
+  document.getElementById('createCode').value = generateRoomCode();
+
+  const savedNick = localStorage.getItem('linksync-nick');
+  if (savedNick) document.getElementById('nicknameInput').value = savedNick;
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const invitedRoom = urlParams.get('sala');
+  if (invitedRoom) {
+    switchTab('join');
+    document.getElementById('joinCode').value = invitedRoom.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  }
+
+  function switchTab(tab) {
+    document.getElementById('tabCreate').classList.toggle('active', tab === 'create');
+    document.getElementById('tabJoin').classList.toggle('active', tab === 'join');
+    document.getElementById('createForm').style.display = tab === 'create' ? 'block' : 'none';
+    document.getElementById('joinForm').style.display = tab === 'join' ? 'block' : 'none';
+  }
+
+  function setStatus(state, text) {
+    const badge = document.getElementById('statusBadge');
+    badge.className = 'status';
+    if (state) badge.classList.add(state);
+    document.getElementById('statusText').textContent = text;
+  }
+
+  function getNickname() {
+    let nick = document.getElementById('nicknameInput').value.trim();
+    if (!nick) nick = "Dispositivo-" + Math.floor(100 + Math.random() * 900);
+    localStorage.setItem('linksync-nick', nick);
+    return nick;
+  }
+
+  const peerConfig = {
+    debug: 0,
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:global.stun.twilio.com:3478' },
+        {
+          urls: 'turn:openrelay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:openrelay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
+      ],
+      iceCandidatePoolSize: 10
+    }
+  };
+
+  // --- CRIAR SALA (HOST) ---
+  function createRoom() {
+    const code = document.getElementById('createCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const pass = document.getElementById('createPass').value;
+
+    if (code.length < 3) return alert("O código da sala precisa ter pelo menos 3 caracteres.");
+    if (!pass) return alert("Defina uma senha para proteger a sala.");
+
+    myNickname = getNickname();
+    currentRoomCode = code;
+    currentRoomPass = pass;
+    isHost = true;
+    intentionalLeave = false;
+    hasEnteredRoom = false;
+
+    setStatus('connecting', 'Criando sala...');
+    document.getElementById('createBtn').disabled = true;
+
+    peer = new Peer(ROOM_PREFIX + currentRoomCode, peerConfig);
+
+    peer.on('open', () => {
+      document.getElementById('createBtn').disabled = false;
+      enterRoomUI();
+      setStatus('online', `Sala Ativa • ${currentRoomCode}`);
+      updateHostMembersList();
+      addSystemMessage(`Sala "${currentRoomCode}" criada. Compartilhe o link ou código + senha.`);
+    });
+
+    peer.on('connection', (conn) => {
+      setupHostIncomingConnection(conn);
+    });
+
+    peer.on('call', (call) => {
+      handleIncomingMediaCall(call);
+    });
+
+    peer.on('error', (err) => {
+      document.getElementById('createBtn').disabled = false;
+      if (err.type === 'unavailable-id') {
+        setStatus('error', 'Código já em uso');
+        alert(`A sala "${currentRoomCode}" já existe! Escolha outro código ou entre nela na aba "Entrar na Sala".`);
+      } else {
+        setStatus('error', 'Erro na rede');
+      }
+      resetToLobby();
+    });
+  }
+
+  function setupHostIncomingConnection(conn) {
+    let authenticated = false;
+
+    const authTimeout = setTimeout(() => {
+      if (!authenticated) conn.close();
+    }, 10000);
+
+    conn.on('data', (packet) => {
+      if (!authenticated) {
+        if (packet && packet.type === 'auth') {
+          clearTimeout(authTimeout);
+          if (packet.password === currentRoomPass) {
+            authenticated = true;
+            const guestName = String(packet.nickname || 'Convidado').slice(0, 20);
+            hostConnections.set(conn.peer, { conn, nickname: guestName });
+
+            conn.send({
+              type: 'auth-ok',
+              roomCode: currentRoomCode,
+              activeSharerId: currentSharerPeerId,
+              activeSharerName: getMemberName(currentSharerPeerId)
+            });
+
+            updateHostMembersList();
+            broadcastPacket({ type: 'sys', text: `${guestName} entrou na sala.` });
+            addSystemMessage(`${guestName} entrou na sala.`);
+
+            if (localMediaStream && currentSharerPeerId === peer.id) {
+              setTimeout(() => {
+                callPeerWithMedia(conn.peer, localMediaStream);
+              }, 800);
+            } else if (currentSharerPeerId && currentSharerPeerId !== peer.id) {
+              const sharerEntry = hostConnections.get(currentSharerPeerId);
+              if (sharerEntry && sharerEntry.conn.open) {
+                sharerEntry.conn.send({ type: 'request-stream-to', targetPeerId: conn.peer });
+              }
+            }
+          } else {
+            conn.send({ type: 'auth-fail', reason: 'Senha incorreta!' });
+            setTimeout(() => conn.close(), 300);
+          }
+        }
+        return;
+      }
+
+      if (packet.type === 'chat' || packet.type === 'file') {
+        broadcastPacket(packet, conn.peer);
+        renderIncomingContent(packet);
+      } else if (packet.type === 'screen-state') {
+        if (packet.sharing) {
+          if (currentSharerPeerId && currentSharerPeerId !== conn.peer) {
+            const prevSharer = hostConnections.get(currentSharerPeerId);
+            if (prevSharer && prevSharer.conn.open) {
+              prevSharer.conn.send({ type: 'force-stop-screen' });
+            }
+          }
+          currentSharerPeerId = conn.peer;
+        } else if (currentSharerPeerId === conn.peer) {
+          currentSharerPeerId = null;
+          stopWatchingScreen();
+        }
+        broadcastPacket(packet, conn.peer);
+        handleRemoteScreenState(packet);
+      }
+    });
+
+    conn.on('close', () => {
+      if (authenticated && hostConnections.has(conn.peer)) {
+        const leftUser = hostConnections.get(conn.peer).nickname;
+        hostConnections.delete(conn.peer);
+
+        if (currentSharerPeerId === conn.peer) {
+          currentSharerPeerId = null;
+          stopWatchingScreen();
+          broadcastPacket({ type: 'screen-state', sharing: false, peerId: conn.peer, nickname: leftUser });
+        }
+
+        updateHostMembersList();
+        broadcastPacket({ type: 'sys', text: `${leftUser} saiu da sala.` });
+        addSystemMessage(`${leftUser} saiu da sala.`);
+      }
+    });
+  }
+
+  function kickMember(targetPeerId) {
+    if (!isHost || !hostConnections.has(targetPeerId)) return;
+    const target = hostConnections.get(targetPeerId);
+    const kickedName = target.nickname;
+
+    if (target.conn && target.conn.open) {
+      target.conn.send({ type: 'kicked', reason: 'Você foi removido da sala pelo anfitrião.' });
+    }
+
+    setTimeout(() => {
+      if (target.conn) target.conn.close();
+      hostConnections.delete(targetPeerId);
+
+      if (currentSharerPeerId === targetPeerId) {
+        currentSharerPeerId = null;
+        stopWatchingScreen();
+        broadcastPacket({ type: 'screen-state', sharing: false, peerId: targetPeerId, nickname: kickedName });
+      }
+
+      updateHostMembersList();
+      broadcastPacket({ type: 'sys', text: `${kickedName} foi removido da sala pelo anfitrião.` });
+      addSystemMessage(`Você removeu ${kickedName} da sala.`);
+    }, 250);
+  }
+
+  function getHostAllPeerIds() {
+    const ids = [peer.id];
+    hostConnections.forEach((_, peerId) => ids.push(peerId));
+    return ids;
+  }
+
+  function getMemberName(peerId) {
+    if (!peerId) return "";
+    if (peerId === peer.id) return myNickname;
+    const entry = hostConnections.get(peerId);
+    return entry ? entry.nickname : "Participante";
+  }
+
+  function updateHostMembersList() {
+    const members = [{ id: peer.id, name: myNickname + " (Você)", isHost: true, canKick: false }];
+    hostConnections.forEach((val, id) => {
+      members.push({ id, name: val.nickname, isHost: false, canKick: true });
+    });
+    renderMembers(members);
+    broadcastPacket({
+      type: 'members',
+      list: members.map(m => ({ id: m.id, name: m.name.replace(" (Você)", ""), isHost: m.isHost })),
+      allPeerIds: getHostAllPeerIds()
+    });
+  }
+
+  function broadcastPacket(packet, excludePeerId = null) {
+    hostConnections.forEach((entry, peerId) => {
+      if (peerId !== excludePeerId && entry.conn.open) {
+        entry.conn.send(packet);
+      }
+    });
+  }
+
+  // --- ENTRAR NA SALA (CONVIDADO) ---
+  function joinRoom() {
+    const code = document.getElementById('joinCode').value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const pass = document.getElementById('joinPass').value;
+
+    if (!code) return alert("Digite o código da sala.");
+    if (!pass) return alert("Digite a senha da sala.");
+
+    myNickname = getNickname();
+    currentRoomCode = code;
+    currentRoomPass = pass;
+    isHost = false;
+
+    setStatus('connecting', 'Conectando à sala...');
+    document.getElementById('joinBtn').disabled = true;
+
+    hasEnteredRoom = false;
+    openGuestConnection(true);
+  }
+
+  // --- CONEXÃO DO CONVIDADO (usada na entrada e nas reconexões) ---
+  function openGuestConnection(isInitial) {
+    intentionalLeave = false;
+    roomClosedByHost = false;
+    if (isInitial) reconnectAttempts = 0;
+
+    const oldPeer = peer;
+    const newPeer = new Peer(peerConfig);
+    peer = newPeer;
+    if (oldPeer) { try { oldPeer.destroy(); } catch (e) {} }
+
+    // Na entrada inicial, desiste se a sala não responder em 15s.
+    // Nas reconexões, o controle de tentativas fica com scheduleRejoin().
+    const connectTimer = isInitial ? setTimeout(() => {
+      if (peer !== newPeer) return;
+      if (!clientConnection || !clientConnection.open) {
+        document.getElementById('joinBtn').disabled = false;
+        leaveRoom(true);
+        setStatus('error', 'Sala não encontrada ou tempo esgotado');
+      }
+    }, 15000) : null;
+
+    newPeer.on('open', () => {
+      if (peer !== newPeer) return;
+      const conn = newPeer.connect(ROOM_PREFIX + currentRoomCode, { reliable: true });
+      clientConnection = conn;
+
+      conn.on('open', () => {
+        conn.send({
+          type: 'auth',
+          password: currentRoomPass,
+          nickname: myNickname
+        });
+      });
+
+      conn.on('data', (packet) => {
+        if (packet.type === 'auth-ok') {
+          clearTimeout(connectTimer);
+          document.getElementById('joinBtn').disabled = false;
+          const wasReconnecting = reconnectAttempts > 0;
+          reconnectAttempts = 0;
+          hasEnteredRoom = true;
+          enterRoomUI();
+          setStatus('online', `Conectado • ${currentRoomCode}`);
+          addSystemMessage(wasReconnecting
+            ? 'Reconectado à sala.'
+            : `Você entrou na sala "${currentRoomCode}".`);
+
+          if (packet.activeSharerId) {
+            currentSharerPeerId = packet.activeSharerId;
+            prepareScreenReceiver(packet.activeSharerName || "Participante");
+          }
+        } else if (packet.type === 'auth-fail') {
+          clearTimeout(connectTimer);
+          document.getElementById('joinBtn').disabled = false;
+          hasEnteredRoom = false;
+          leaveRoom(true);
+          setStatus('error', packet.reason);
+          alert(packet.reason);
+        } else if (packet.type === 'room-closed') {
+          // Anfitrião encerrou a sala de propósito: não tentar reconectar
+          roomClosedByHost = true;
+        } else if (packet.type === 'kicked') {
+          alert(packet.reason || 'Você foi removido da sala pelo anfitrião.');
+          leaveRoom(true);
+        } else if (packet.type === 'members') {
+          window.roomPeerIds = packet.allPeerIds || [];
+          const formatted = packet.list.map(m => ({
+            id: m.id,
+            name: m.id === peer.id ? m.name + " (Você)" : m.name,
+            isHost: m.isHost,
+            canKick: false
+          }));
+          renderMembers(formatted);
+        } else if (packet.type === 'sys') {
+          addSystemMessage(packet.text);
+        } else if (packet.type === 'chat' || packet.type === 'file') {
+          renderIncomingContent(packet);
+        } else if (packet.type === 'screen-state') {
+          handleRemoteScreenState(packet);
+        } else if (packet.type === 'request-stream-to') {
+          if (localMediaStream && packet.targetPeerId) {
+            callPeerWithMedia(packet.targetPeerId, localMediaStream);
+          }
+        } else if (packet.type === 'force-stop-screen') {
+          stopMediaShare(false);
+          addSystemMessage("Outro participante iniciou uma transmissão de tela.");
+        }
+      });
+
+      conn.on('close', () => {
+        if (peer !== newPeer || intentionalLeave) return;
+        if (roomClosedByHost) {
+          setStatus('error', 'Sala encerrada pelo anfitrião');
+          alert('A sala foi encerrada pelo anfitrião.');
+          leaveRoom(true);
+          return;
+        }
+        // Queda de conexão (não foi o anfitrião que encerrou): tentar reconectar
+        scheduleRejoin();
+      });
+    });
+
+    newPeer.on('call', (call) => {
+      handleIncomingMediaCall(call);
+    });
+
+    // Sinalização caiu, mas a sala pode continuar viva: tentar restaurar
+    newPeer.on('disconnected', () => {
+      if (peer !== newPeer || intentionalLeave) return;
+      if (!newPeer.destroyed) { try { newPeer.reconnect(); } catch (e) {} }
+    });
+
+    newPeer.on('close', () => {
+      if (peer !== newPeer || intentionalLeave) return;
+      scheduleRejoin();
+    });
+
+    newPeer.on('error', (err) => {
+      if (peer !== newPeer) return;
+
+      // Erro durante uma reconexão: tentar de novo em vez de mostrar alerta
+      if (!isInitial && hasEnteredRoom) {
+        scheduleRejoin();
+        return;
+      }
+
+      clearTimeout(connectTimer);
+      document.getElementById('joinBtn').disabled = false;
+      if (err.type === 'peer-unavailable') {
+        setStatus('error', 'Sala não encontrada');
+        alert(`Nenhuma sala ativa encontrada com o código "${currentRoomCode}".`);
+      } else {
+        setStatus('error', 'Erro de conexão');
+      }
+      leaveRoom(true);
+    });
+  }
+
+  function scheduleRejoin() {
+    if (intentionalLeave || isHost || !hasEnteredRoom) return;
+    if (reconnectTimer) return;
+
+    reconnectAttempts++;
+    if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
+      leaveRoom(true);
+      setStatus('error', 'Conexão perdida');
+      alert('Não foi possível reconectar à sala. Tente entrar novamente.');
+      return;
+    }
+
+    setStatus('connecting', `Conexão perdida. Reconectando (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`);
+    const delay = Math.min(1000 * reconnectAttempts, 8000);
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      if (intentionalLeave || !hasEnteredRoom) return;
+      openGuestConnection(false);
+    }, delay);
+  }
+
+  // Ao voltar para a aba (celular desbloqueado / app reaberto), reconectar se necessário
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (isHost || !hasEnteredRoom || intentionalLeave) return;
+
+    const healthy = clientConnection && clientConnection.open && peer && !peer.destroyed && !peer.disconnected;
+    if (healthy) return;
+
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    reconnectAttempts = 0;
+    openGuestConnection(false);
+  });
+
+  // --- INTERFACE DA SALA ---
+  function enterRoomUI() {
+    document.getElementById('lobbySection').style.display = 'none';
+    document.getElementById('workspace').style.display = 'block';
+    document.getElementById('leaveBtn').style.display = 'inline-block';
+    document.getElementById('roomTitleDisplay').textContent = `Sala: ${currentRoomCode}`;
+    document.getElementById('roleBadge').textContent = isHost ? '👑 Anfitrião' : '👤 Participante';
+  }
+
+  function renderMembers(list) {
+    document.getElementById('memberCount').textContent = list.length;
+    const container = document.getElementById('membersList');
+    container.innerHTML = '';
+    list.forEach(m => {
+      const chip = document.createElement('div');
+      chip.className = 'member-chip';
+
+      const dot = document.createElement('span');
+      dot.className = 'm-dot';
+      chip.appendChild(dot);
+
+      const label = document.createElement('span');
+      label.textContent = m.name + (m.isHost ? ' 👑' : '');
+      chip.appendChild(label);
+
+      if (m.canKick) {
+        const kickBtn = document.createElement('button');
+        kickBtn.className = 'kick-btn';
+        kickBtn.title = `Expulsar ${m.name}`;
+        kickBtn.textContent = '✕';
+        kickBtn.onclick = () => {
+          if (confirm(`Deseja desconectar "${m.name}" da sala?`)) {
+            kickMember(m.id);
+          }
+        };
+        chip.appendChild(kickBtn);
+      }
+
+      container.appendChild(chip);
+    });
+  }
+
+  function copyInviteLink() {
+    const inviteUrl = getInviteUrl();
+    const btn = document.getElementById('copyLinkBtn');
+    if (inviteUrl) {
+      navigator.clipboard.writeText(inviteUrl);
+      btn.textContent = '✅ Link Copiado!';
+    } else {
+      const fallback = `Código: ${currentRoomCode} | Senha: ${currentRoomPass}`;
+      navigator.clipboard.writeText(fallback);
+      btn.textContent = '✅ Dados Copiados!';
+    }
+    setTimeout(() => btn.textContent = '🔗 Link de Convite', 2200);
+  }
+
+  function copyRoomCredentials() {
+    const inviteUrl = getInviteUrl();
+    let text = `Entre na minha sala do LinkSync!
+Código: ${currentRoomCode}
+Senha: ${currentRoomPass}`;
+    if (inviteUrl) text += `
+Link direto: ${inviteUrl}`;
+
+    navigator.clipboard.writeText(text);
+    const btn = document.getElementById('copyCredsBtn');
+    btn.textContent = '✅ Copiado!';
+    setTimeout(() => btn.textContent = '📋 Código + Senha', 2000);
+  }
+
+  function leaveRoom(silent = false) {
+    intentionalLeave = true;
+    hasEnteredRoom = false;
+    roomClosedByHost = false;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+
+    stopMediaShare(false);
+    stopWatchingScreen();
+
+    const oldPeer = peer;
+    peer = null;
+
+    if (oldPeer && isHost) {
+      // Avisa todos os participantes antes de fechar, para que não tentem reconectar
+      hostConnections.forEach((entry) => {
+        try { if (entry.conn.open) entry.conn.send({ type: 'room-closed' }); } catch (e) {}
+      });
+      // Pequeno atraso para o pacote sair antes do fechamento
+      setTimeout(() => { try { oldPeer.destroy(); } catch (e) {} }, 300);
+    } else if (oldPeer) {
+      try { oldPeer.destroy(); } catch (e) {}
+    }
+
+    hostConnections.clear();
+    clientConnection = null;
+    currentSharerPeerId = null;
+
+    if (window.location.search.includes('sala=')) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    resetToLobby();
+    if (!silent) setStatus('', 'Você saiu da sala');
+  }
+
+  function resetToLobby() {
+    document.getElementById('workspace').style.display = 'none';
+    document.getElementById('lobbySection').style.display = 'block';
+    document.getElementById('leaveBtn').style.display = 'none';
+    document.getElementById('messageLog').innerHTML = '';
+  }
+
+  function sendPacketToRoom(packet) {
+    if (isHost) {
+      broadcastPacket(packet);
+    } else if (clientConnection && clientConnection.open) {
+      clientConnection.send(packet);
+    }
+  }
+
+  // --- TRANSMISSÃO DE TELA / CÂMERA (CORRIGIDO PARA ÁUDIO + VÍDEO SEM TELA PRETA) ---
+  async function toggleMediaShare() {
+    if (localMediaStream) {
+      stopMediaShare(true);
+    } else {
+      await startMediaShare();
+    }
+  }
+
+  // Prioriza codecs VP8 e H.264 no SDP para evitar tela preta por decodificação de hardware
+  function preferCompatibleVideoCodec(sdp) {
+    const lines = sdp.split('\r\n');
+    const mLineIndex = lines.findIndex(line => line.startsWith('m=video'));
+    if (mLineIndex === -1) return sdp;
+
+    const codecRegex = /^a=rtpmap:(\d+)\s+(VP8|H264)\/90000/i;
+    const preferredPayloads = [];
+
+    for (const line of lines) {
+      const match = line.match(codecRegex);
+      if (match) preferredPayloads.push(match[1]);
+    }
+
+    if (preferredPayloads.length === 0) return sdp;
+
+    const mLineParts = lines[mLineIndex].split(' ');
+    const header = mLineParts.slice(0, 3);
+    const payloads = mLineParts.slice(3);
+    const reordered = [
+      ...preferredPayloads,
+      ...payloads.filter(p => !preferredPayloads.includes(p))
+    ];
+
+    lines[mLineIndex] = [...header, ...reordered].join(' ');
+    return lines.join('\r\n');
+  }
+
+  async function startMediaShare() {
+    const includeAudio = document.getElementById('includeAudioCheckbox').checked;
+
+    try {
+      if (supportsDisplayMedia) {
+        localMediaStream = await navigator.mediaDevices.getDisplayMedia({
+          video: {
+            cursor: "always",
+            width: { ideal: 1280, max: 1920 },
+            height: { ideal: 720, max: 1080 },
+            frameRate: { ideal: 24, max: 30 }
+          },
+          audio: includeAudio ? {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false
+          } : false
+        });
+      } else if (supportsUserMedia) {
+        localMediaStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: includeAudio
+        });
+      } else {
+        alert("Este navegador não permite capturar tela nem câmera.");
+        return;
+      }
+
+      const videoTrack = localMediaStream.getVideoTracks()[0];
+      if (videoTrack) {
+        if ('contentHint' in videoTrack) {
+          videoTrack.contentHint = 'detail';
+        }
+        videoTrack.onended = () => stopMediaShare(true);
+      }
+
+      stopWatchingScreen();
+      currentSharerPeerId = peer.id;
+
+      const btn = document.getElementById('shareScreenBtn');
+      btn.classList.add('sharing');
+      document.getElementById('shareBtnIcon').textContent = '⏹️';
+      document.getElementById('shareBtnText').textContent = 'Parar Transmissão';
+
+      const sourceType = supportsDisplayMedia ? 'tela' : 'câmera';
+      sendPacketToRoom({
+        type: 'screen-state',
+        sharing: true,
+        peerId: peer.id,
+        nickname: myNickname,
+        sourceType
+      });
+      addSystemMessage(`Você iniciou a transmissão de ${sourceType}.`);
+
+      const targets = isHost
+        ? Array.from(hostConnections.keys())
+        : (window.roomPeerIds || []).filter(id => id !== peer.id);
+
+      targets.forEach(targetId => {
+        callPeerWithMedia(targetId, localMediaStream);
+      });
+
+    } catch (err) {
+      if (err.name !== 'NotAllowedError') {
+        alert("Não foi possível iniciar a transmissão: " + err.message);
+      }
+    }
+  }
+
+  function callPeerWithMedia(targetPeerId, stream) {
+    if (!peer || !stream || !targetPeerId || targetPeerId === peer.id) return;
+    if (activeMediaCalls.has(targetPeerId)) {
+      try { activeMediaCalls.get(targetPeerId).close(); } catch (e) {}
+    }
+    const call = peer.call(targetPeerId, stream, {
+      sdpTransform: preferCompatibleVideoCodec
+    });
+    if (call) {
+      activeMediaCalls.set(targetPeerId, call);
+      call.on('close', () => activeMediaCalls.delete(targetPeerId));
+    }
+  }
+
+  function stopMediaShare(notify = true) {
+    if (localMediaStream) {
+      localMediaStream.getTracks().forEach(t => t.stop());
+      localMediaStream = null;
+    }
+    activeMediaCalls.forEach(call => {
+      try { call.close(); } catch (e) {}
+    });
+    activeMediaCalls.clear();
+
+    const btn = document.getElementById('shareScreenBtn');
+    btn.classList.remove('sharing');
+    document.getElementById('shareBtnIcon').textContent = supportsDisplayMedia ? '🖥️' : '📷';
+    document.getElementById('shareBtnText').textContent = supportsDisplayMedia
+      ? 'Transmitir Minha Tela para a Sala'
+      : 'Transmitir Câmera do Celular';
+
+    if (notify && currentSharerPeerId === peer?.id) {
+      currentSharerPeerId = null;
+      sendPacketToRoom({
+        type: 'screen-state',
+        sharing: false,
+        peerId: peer.id,
+        nickname: myNickname
+      });
+      addSystemMessage("Você encerrou sua transmissão.");
+    }
+  }
+
+  function handleRemoteScreenState(packet) {
+    const label = packet.sourceType === 'câmera' ? 'a câmera' : 'a tela';
+    if (packet.sharing) {
+      if (localMediaStream) stopMediaShare(false);
+      currentSharerPeerId = packet.peerId;
+      prepareScreenReceiver(packet.nickname);
+      addSystemMessage(`${packet.nickname} iniciou a transmissão (${label}).`);
+    } else if (currentSharerPeerId === packet.peerId) {
+      currentSharerPeerId = null;
+      stopWatchingScreen();
+      addSystemMessage(`${packet.nickname} encerrou a transmissão.`);
+    }
+  }
+
+  function prepareScreenReceiver(sharerName) {
+    const screenContainer = document.getElementById('screenContainer');
+    const overlay = document.getElementById('videoOverlay');
+    const overlayText = document.getElementById('videoOverlayText');
+    const spinner = document.getElementById('videoSpinner');
+
+    document.getElementById('screenTitle').textContent = `Transmissão de ${sharerName}`;
+    screenContainer.style.display = 'block';
+    overlay.style.display = 'flex';
+    spinner.style.display = 'block';
+    overlayText.textContent = 'Carregando vídeo...';
+
+    clearTimeout(screenWatchdogTimer);
+    screenWatchdogTimer = setTimeout(() => {
+      const video = document.getElementById('screenVideo');
+      if (!video.srcObject || video.videoWidth === 0) {
+        spinner.style.display = 'none';
+        overlayText.textContent = 'Demorando para receber o vídeo. Verifique a conexão ou peça para reiniciar a transmissão.';
+      }
+    }, 12000);
+  }
+
+  function handleIncomingMediaCall(call) {
+    call.answer(null, {
+      sdpTransform: preferCompatibleVideoCodec
+    });
+
+    let streamAttached = false;
+
+    call.on('stream', (remoteStream) => {
+      clearTimeout(screenWatchdogTimer);
+      const video = document.getElementById('screenVideo');
+      const screenContainer = document.getElementById('screenContainer');
+      const overlay = document.getElementById('videoOverlay');
+      const playForceBtn = document.getElementById('playForceBtn');
+      const muteBtn = document.getElementById('muteToggleBtn');
+
+      screenContainer.style.display = 'block';
+
+      const updateAudioButton = () => {
+        const hasAudio = remoteStream.getAudioTracks().length > 0;
+        if (hasAudio) {
+          muteBtn.style.display = 'inline-block';
+          muteBtn.textContent = video.muted ? '🔇 Ativar Som' : '🔊 Som Ativo';
+        } else {
+          muteBtn.style.display = 'none';
+        }
+      };
+
+      updateAudioButton();
+      remoteStream.onaddtrack = updateAudioButton;
+
+      // Impede que o segundo evento 'stream' (faixa de áudio) reinicie o player de vídeo
+      if (streamAttached && video.srcObject && video.srcObject.id === remoteStream.id) {
+        return;
+      }
+      streamAttached = true;
+
+      video.muted = true;
+      video.srcObject = remoteStream;
+
+      const hideOverlayWhenPlaying = () => {
+        if (video.videoWidth > 0 && video.videoHeight > 0) {
+          overlay.style.display = 'none';
+          playForceBtn.style.display = 'none';
+        }
+      };
+
+      const attemptPlay = () => {
+        const playPromise = video.play();
+        if (playPromise !== undefined) {
+          playPromise.then(() => {
+            hideOverlayWhenPlaying();
+          }).catch(() => {
+            document.getElementById('videoSpinner').style.display = 'none';
+            document.getElementById('videoOverlayText').textContent = 'Toque em "Reproduzir" para abrir o vídeo.';
+            playForceBtn.style.display = 'inline-block';
+          });
+        }
+      };
+
+      video.onloadedmetadata = attemptPlay;
+      video.onloadeddata = hideOverlayWhenPlaying;
+      video.onplaying = hideOverlayWhenPlaying;
+      video.onresize = hideOverlayWhenPlaying;
+    });
+
+    call.on('close', () => {
+      if (!localMediaStream) stopWatchingScreen();
+    });
+  }
+
+  function forcePlayVideo() {
+    const video = document.getElementById('screenVideo');
+    video.play().then(() => {
+      document.getElementById('videoOverlay').style.display = 'none';
+      document.getElementById('playForceBtn').style.display = 'none';
+    }).catch(() => {});
+  }
+
+  function stopWatchingScreen() {
+    clearTimeout(screenWatchdogTimer);
+    const video = document.getElementById('screenVideo');
+    if (video.srcObject) {
+      video.srcObject.getTracks().forEach(t => t.stop());
+      video.srcObject = null;
+    }
+    document.getElementById('screenContainer').style.display = 'none';
+    document.getElementById('muteToggleBtn').style.display = 'none';
+    document.getElementById('playForceBtn').style.display = 'none';
+  }
+
+  function toggleAudioMute() {
+    const video = document.getElementById('screenVideo');
+    const btn = document.getElementById('muteToggleBtn');
+    video.muted = !video.muted;
+    btn.textContent = video.muted ? '🔇 Ativar Som' : '🔊 Som Ativo';
+  }
+
+  function toggleFullscreen() {
+    const video = document.getElementById('screenVideo');
+    if (video.requestFullscreen) video.requestFullscreen();
+    else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+    else if (video.webkitRequestFullscreen) video.webkitRequestFullscreen();
+  }
+
+  // --- CHAT E ARQUIVOS ---
+  function sendChatMessage() {
+    const input = document.getElementById('msgInput');
+    const text = input.value.trim();
+    if (!text) return;
+
+    const packet = { type: 'chat', sender: myNickname, text };
+    sendPacketToRoom(packet);
+    addTextMessage('Você', text);
+    input.value = '';
+  }
+
+  function handleFileSelect(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (file.size > MAX_FILE_SIZE) {
+      alert("O arquivo ultrapassa o limite de 25 MB.");
+      event.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const packet = {
+        type: 'file',
+        sender: myNickname,
+        name: file.name,
+        size: file.size,
+        mime: file.type,
+        data: e.target.result
+      };
+      sendPacketToRoom(packet);
+      addFileMessage('Você', packet);
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  function renderIncomingContent(packet) {
+    if (packet.type === 'chat') {
+      addTextMessage(packet.sender, packet.text);
+    } else if (packet.type === 'file') {
+      addFileMessage(packet.sender, packet);
+    }
+  }
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function addSystemMessage(text) {
+    const div = document.createElement('div');
+    div.className = 'msg system';
+    div.textContent = text;
+    document.getElementById('messageLog').prepend(div);
+  }
+
+  function addTextMessage(sender, text) {
+    const div = document.createElement('div');
+    div.className = 'msg';
+
+    const header = document.createElement('div');
+    header.className = 'msg-header';
+    const label = document.createElement('span');
+    label.textContent = sender;
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'copy-msg-btn';
+    copyBtn.textContent = 'Copiar';
+    copyBtn.onclick = () => {
+      navigator.clipboard.writeText(text);
+      copyBtn.textContent = 'Copiado!';
+      setTimeout(() => copyBtn.textContent = 'Copiar', 1500);
+    };
+
+    header.appendChild(label);
+    header.appendChild(copyBtn);
+
+    const body = document.createElement('div');
+    body.className = 'msg-text';
+    body.textContent = text;
+
+    div.appendChild(header);
+    div.appendChild(body);
+    document.getElementById('messageLog').prepend(div);
+  }
+
+  function addFileMessage(sender, fileObj) {
+    const div = document.createElement('div');
+    div.className = 'msg';
+
+    const header = document.createElement('div');
+    header.className = 'msg-header';
+    const label = document.createElement('span');
+    label.textContent = `${sender} • Arquivo`;
+    header.appendChild(label);
+    div.appendChild(header);
+
+    const card = document.createElement('div');
+    card.className = 'file-card';
+
+    const info = document.createElement('div');
+    info.className = 'file-info';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'file-name';
+    nameEl.textContent = fileObj.name;
+    const sizeEl = document.createElement('div');
+    sizeEl.className = 'file-size';
+    sizeEl.textContent = formatBytes(fileObj.size);
+    info.appendChild(nameEl);
+    info.appendChild(sizeEl);
+
+    const dlBtn = document.createElement('a');
+    dlBtn.className = 'download-btn';
+    dlBtn.href = fileObj.data;
+    dlBtn.download = fileObj.name;
+    dlBtn.textContent = 'Baixar';
+
+    card.appendChild(info);
+    card.appendChild(dlBtn);
+    div.appendChild(card);
+
+    if (fileObj.mime && fileObj.mime.startsWith('image/')) {
+      const img = document.createElement('img');
+      img.className = 'img-preview';
+      img.src = fileObj.data;
+      img.alt = fileObj.name;
+      div.appendChild(img);
+    }
+
+    document.getElementById('messageLog').prepend(div);
+  }
+
+  document.getElementById('msgInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      sendChatMessage();
+    }
+  });
+</script>
+
+</body>
+</html>
