@@ -1197,16 +1197,10 @@
     if (intentionalLeave || isHost || !hasEnteredRoom) return;
     if (reconnectTimer) return;
 
+    // Nunca sair da sala sozinho: continua tentando enquanto o usuário não sair
     reconnectAttempts++;
-    if (reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
-      leaveRoom(true);
-      setStatus('error', 'Conexão perdida');
-      alert('Não foi possível reconectar à sala. Tente entrar novamente.');
-      return;
-    }
-
-    setStatus('connecting', `Conexão perdida. Reconectando (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`);
-    const delay = Math.min(1000 * reconnectAttempts, 8000);
+    setStatus('connecting', `Desconectado. Tentando reconectar (tentativa ${reconnectAttempts})...`);
+    const delay = Math.min(1500 * reconnectAttempts, 8000);
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null;
       if (intentionalLeave || !hasEnteredRoom) return;
@@ -1241,6 +1235,8 @@
     document.getElementById('roomTitleDisplay').textContent = `Sala: ${currentRoomCode}`;
     document.getElementById('roleBadge').textContent = isHost ? '👑 Anfitrião' : '👤 Participante';
     saveSession();
+    startKeepAlive();
+    acquireWakeLock();
   }
 
   function renderMembers(list) {
@@ -1307,6 +1303,7 @@ Link direto: ${inviteUrl}`;
   function leaveRoom(silent = false) {
     intentionalLeave = true;
     clearSession();
+    stopKeepAlive();
     hasEnteredRoom = false;
     roomClosedByHost = false;
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -1783,6 +1780,110 @@ Link direto: ${inviteUrl}`;
 
     document.getElementById('messageLog').prepend(div);
   }
+
+  // --- MANTER A SALA ATIVA: tela ligada + miniatura flutuante (best effort) ---
+  let wakeLock = null;
+  let keepAliveVideo = null;
+  let keepAliveCanvas = null;
+  let keepAliveTimer = null;
+
+  async function acquireWakeLock() {
+    try {
+      if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch (e) { /* navegador sem suporte ou bateria baixa */ }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  }
+
+  function drawKeepAliveFrame(ctx, w, h) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('LinkSync', 16, 36);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '16px sans-serif';
+    ctx.fillText('Sala: ' + (currentRoomCode || '-'), 16, 72);
+    const info = isHost
+      ? 'Participantes: ' + hostConnections.size
+      : 'Você está na sala';
+    ctx.fillText(info, 16, 100);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '13px sans-serif';
+    ctx.fillText(new Date().toLocaleTimeString('pt-BR'), 16, 150);
+  }
+
+  function startKeepAlive() {
+    if (keepAliveVideo) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d');
+    drawKeepAliveFrame(ctx, canvas.width, canvas.height);
+
+    // Vídeo silencioso alimentado pelo canvas: mantém a página "ativa" e pode virar miniatura
+    const video = document.createElement('video');
+    video.muted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.autoPictureInPicture = true;
+    video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;right:0;bottom:0;';
+    video.srcObject = canvas.captureStream(5);
+    document.body.appendChild(video);
+
+    keepAliveVideo = video;
+    keepAliveCanvas = canvas;
+    keepAliveTimer = setInterval(() => drawKeepAliveFrame(ctx, canvas.width, canvas.height), 1000);
+    video.play().catch(() => {});
+
+    // Botão para abrir a miniatura flutuante
+    let btn = document.getElementById('pipBtn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'pipBtn';
+      btn.textContent = '🪟 Janela flutuante';
+      btn.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:9999;padding:10px 14px;border:none;border-radius:10px;background:#0ea5e9;color:#fff;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.3);cursor:pointer;';
+      btn.addEventListener('click', () => {
+        if (!keepAliveVideo || !document.pictureInPictureEnabled) {
+          alert('Seu navegador não permite janela flutuante aqui.');
+          return;
+        }
+        keepAliveVideo.requestPictureInPicture().catch(() => {
+          alert('Não foi possível abrir a janela flutuante neste navegador.');
+        });
+      });
+      document.body.appendChild(btn);
+    }
+    btn.style.display = 'block';
+  }
+
+  function stopKeepAlive() {
+    if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+    if (keepAliveVideo) {
+      try { keepAliveVideo.pause(); } catch (e) {}
+      keepAliveVideo.srcObject = null;
+      keepAliveVideo.remove();
+      keepAliveVideo = null;
+    }
+    keepAliveCanvas = null;
+    const btn = document.getElementById('pipBtn');
+    if (btn) btn.style.display = 'none';
+    releaseWakeLock();
+  }
+
+  // Ao voltar para o navegador, retomar o vídeo e a tela ligada
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !keepAliveVideo) return;
+    acquireWakeLock();
+    if (keepAliveVideo.paused) keepAliveVideo.play().catch(() => {});
+  });
 
   // --- SESSÃO SALVA (sobrevive a atualizar a página e a fechar o navegador) ---
   const SESSION_KEY = 'linksync-session';
